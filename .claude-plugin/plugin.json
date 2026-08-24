@@ -1,0 +1,12 @@
+{
+  "name": "agentsmd",
+  "version": "0.1.0",
+  "description": "One canonical AGENTS.md per repo; every other agent instruction file is a symlink to it, maintained by the agentsmd skill and CLI.",
+  "author": {
+    "name": "Devansh Awatramani"
+  },
+  "license": "MIT",
+  "skills": [
+    "skills/agentsmd"
+  ]
+}

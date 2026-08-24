@@ -1,177 +1,174 @@
 # agentsmd
 
 [![CI](https://github.com/Devansh-awat/agentsmd/actions/workflows/ci.yml/badge.svg)](https://github.com/Devansh-awat/agentsmd/actions/workflows/ci.yml)
-[![npm version](https://img.shields.io/npm/v/agents-md-tool.svg)](https://www.npmjs.com/package/agents-md-tool)
-[![npm downloads](https://img.shields.io/npm/dm/agents-md-tool.svg)](https://www.npmjs.com/package/agents-md-tool)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/agentsmd)](https://www.npmjs.com/package/agentsmd)
+[![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
-**Health checks for your AI-agent instruction files — against the repo they actually live in.**
+One canonical `AGENTS.md` per repo. Every other agent instruction file —
+`CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.github/copilot-instructions.md` —
+is a symlink to it. Shipped as a Claude Code skill, so the agent itself
+maintains it.
 
-`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, and `.github/copilot-instructions.md`
-are the first thing every coding agent reads. They rot fast, silently, and
-expensively.
+<!-- TODO: demo GIF — drop at docs/demo.gif
+![agentsmd in action](docs/demo.gif)
+-->
 
-## Why
+## Why symlinks beat generation
 
-Instruction files are promises about a codebase, and codebases don't sit still.
-Files get renamed, scripts move, package managers switch from pnpm to npm,
-directories are deleted — and nobody re-reads the markdown. The result is
-*instruction rot*: agents dutifully run commands that no longer exist, follow
-conventions that were reversed months ago, and burn context window on three
-copies of the same rule that now disagree with each other. Worse, every agent
-and every teammate inherits the same stale advice, so the rot compounds instead
-of getting noticed. `agentsmd` treats these files like any other part of your
-build: checked against reality, linted for bloat, and gated in CI so drift gets
-caught at PR time instead of at agent-confusion time.
+Tools like [rulesync](https://github.com/ryoppippi/rulesync) *generate* a copy
+of your rules for every supported format. That is N files that can drift: edit
+one and the others go stale until the next regen.
 
-<!-- ![agentsmd demo](docs/demo.gif) -->
+`agentsmd` keeps **one** canonical `AGENTS.md` and makes every other format a
+symlink pointing at it. There is nothing to drift: there is exactly one file,
+and `CLAUDE.md` *is* `AGENTS.md`. Because it ships as a Claude Code skill, the
+agent itself can run `init`, `check`, and `sync` to keep it that way — you
+never hand-edit four files again.
 
 ## Quickstart
 
+Pick one:
+
+**a) Claude Code skill (recommended)**
+
 ```bash
-# Audit instruction files against the actual repository
-npx agents-md-tool doctor
+# copy the skill into your user skills dir
+cp -r skills/agentsmd ~/.claude/skills/
 
-# Lint for structure, bloat, and vague language
-npx agents-md-tool lint
-
-# Preview (then apply) safe fixes
-npx agents-md-tool fix --dry-run
-npx agents-md-tool fix --apply
+# or install this repo as a Claude Code plugin
+claude plugin add github.com/Devansh-awat/agentsmd
 ```
 
-Sample `doctor` output:
+Then just say: *"set up AGENTS.md"*, *"sync CLAUDE.md"*, or run `/agentsmd init`.
 
-```text
-$ npx agents-md-tool doctor
+**b) One-off via npx**
 
-Scanning /Users/dev/project — found 3 instruction file(s)
+```bash
+npx agentsmd init
+```
 
-AGENTS.md
-  ✖ error   doctor/dead-file-ref      References "docs/architecture.md" — no such file
-  ⚠ warning doctor/command-fails       `pnpm typecheck` exits 127 — pnpm not installed;
-                                        lockfile present: package-lock.json (npm)
-  ⚠ warning doctor/convention-mismatch   Says "use pnpm" but package-lock.json exists
+**c) Global install**
 
-CLAUDE.md
-  ⚠ warning doctor/duplicate-content     Lines 12–19 duplicate AGENTS.md lines 40–47
-                                         → consider symlink or include instead of copying
-  ℹ info    doctor/broken-link           Relative link [setup](./SETUP.md) target missing
-
-.cursorrules
-  ✖ error   doctor/glob-no-match         Glob "src/**/*.spec.ts" matches nothing
-
-3 errors, 4 warnings across 3 files
-Run `npx agents-md-tool fix --dry-run` to preview fixes.
+```bash
+npm i -g agentsmd
+agentsmd init
 ```
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `doctor` | Audits instruction files against the real repo: dead file refs and globs, shell commands that fail, conventions contradicted by config (says pnpm, lockfile says npm), cross-file duplication, broken relative links. |
-| `lint` | Checks the files themselves: token-bloat limits, heading hierarchy, vague-language heuristics ("appropriately", "as needed", …), conflicting duplicate rules within and across files. |
-| `fix` | Suggests and applies safe fixes: comments out dead references, proposes symlinks/includes for duplicated content. `--dry-run` previews; `--apply` writes. |
+| Command | Flags | What it does | Exit codes |
+| --- | --- | --- | --- |
+| `init` | `--force`, `--root <dir>` | Create canonical `AGENTS.md` if absent, then symlink every configured link target to it. Real files are skipped with a warning unless `--force` (which backs them up to `<name>.agentsmd.bak`). Broken symlinks are repaired. Idempotent. | `0` success, `2` usage error |
+| `check` | `--json`, `--ci`, `--root <dir>` | Drift audit of `AGENTS.md` against repo reality: package-manager contradictions, dead path/glob references, token budget, commands vs `package.json` scripts. | `0` clean/warnings, `1` errors (or any warning with `--ci`), `2` usage error |
+| `sync` | `--root <dir>` | Repair links that point anywhere other than `AGENTS.md` (or dangle), regenerate sections listed in frontmatter `autoUpdate` (currently `commands`). | `0` success, `1` failure, `2` usage error |
 
-## Flags
+## Config
 
-| Flag | Applies to | Effect |
-| --- | --- | --- |
-| `--root <dir>` | all | Target repository root (default: cwd). |
-| `--file <path>` | all | Audit a single instruction file. |
-| `--ci` | all | Gate mode: JSON output + exit `1` on errors or warnings. |
-| `--json` | all | Machine-readable JSON output. |
+Config lives **inside AGENTS.md**, in a fenced yaml-ish block:
 
-## Exit codes
+````markdown
+```yaml
+agentsmd:
+  links: [CLAUDE.md, GEMINI.md, .cursorrules]
+  maxTokens: 2000
+  autoUpdate: [commands]
+```
+````
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Clean, or warnings only without `--ci`. |
-| `1` | Any error-level finding, or `--ci` gate failure (errors **or** warnings). |
-| `2` | Usage error (bad flags, missing paths). |
+- `links` — files to symlink to `AGENTS.md`. Default:
+  `[CLAUDE.md, GEMINI.md, .cursorrules, .github/copilot-instructions.md]`.
+- `maxTokens` — token budget enforced by `check` (default `2000`, ~4 chars/token).
+- `autoUpdate` — sections `sync` regenerates between HTML comment markers.
+  Currently only `commands`: a generated `## Commands` section built from
+  `package.json` scripts, wrapped in
+  `<!-- agentsmd:auto:commands --> ... <!-- /agentsmd:auto:commands -->`.
+
+## What check catches
+
+- **Package-manager contradictions** — the doc says "use pnpm" but
+  `package-lock.json` exists (`error`).
+- **Dead references** — inline code or markdown links pointing at paths or
+  globs that don't exist, e.g. `` `src/index.ts` `` after a rename (`warning`).
+- **Token bloat** — file grew past `maxTokens`; agents pay for every token on
+  every request (`warning`).
+- **Phantom commands** — "run `npm run e2e`" but no `e2e` script in
+  `package.json` (`warning`).
 
 ## CI gate
 
-Drop this into your workflow to fail PRs that introduce instruction rot:
+Fail the build when instructions drift:
 
 ```yaml
-name: agentsmd
-on: [pull_request]
-
+name: ci
+on: [push, pull_request]
 jobs:
-  docs-health:
+  agents-md:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npx agents-md-tool doctor --ci
+      - run: npx agentsmd check --ci
 ```
 
-With `--json`, output pipes cleanly into other tooling:
-`npx agents-md-tool lint --json | jq '.findings | length'`.
+With `--ci`, warnings also fail the build. Drop `--ci` if you only want hard
+errors to gate.
 
-## Configuration
+## Comparison
 
-Zero-config by design: sensible defaults, nothing to write before your first
-run. Per-rule thresholds (token limits, severity overrides, ignores) are on the
-roadmap.
+| Approach | Drift risk | Who maintains it | Formats |
+| --- | --- | --- | --- |
+| [rulesync](https://github.com/ryoppippi/rulesync) (generation) | N generated copies; stale until next regen | You re-run the generator | Many formats, regenerated |
+| Linters ("AGENTS.md-lint"-style) | Detects drift but keeps N real files | You fix each finding by hand | Audits any file set |
+| **agentsmd** (symlinks + skill) | None — one file; other formats are links | The agent itself, via the skill | Any filename you list in `links` |
 
-## How it compares
-
-There are good tools in the adjacent lanes — here's where `agentsmd` fits.
-
-- **[rulesync](https://github.com/dyoshikawa/rulesync)** syncs and generates
-  instruction files *between formats* (AGENTS.md → CLAUDE.md → .cursorrules…).
-  That solves authoring-once; it doesn't tell you whether what you authored is
-  still true. `agentsmd` doesn't generate anything — it health-checks your files
-  against the actual repo. The two complement each other: rulesync keeps your
-  copies consistent, `agentsmd` keeps them correct.
-- **agents-md-lint** does shallow structural linting — headings, length,
-  formatting. Useful, and `agentsmd` includes those checks under `lint`, but
-  structural checks alone can't see that the referenced script was deleted last
-  sprint. Only repo-aware checking can, which is why `doctor`, `fix`, and CI
-  gates are the core of this tool, not an add-on.
-
-| Capability | rulesync | agents-md-lint | agentsmd |
-| --- | :-: | :-: | :-: |
-| Generate/sync between instruction formats | ✓ | – | – |
-| Structural lint (headings, size) | – | ✓ | ✓ |
-| Repo-aware doctor (dead refs, failing commands, contradicted conventions) | – | – | ✓ |
-| Autofix (`fix --dry-run` / `--apply`) | partial | – | ✓ |
-| CI gate (`--ci`, exit codes, `--json`) | – | partial | ✓ |
-
-## Design principles
-
-1. **Reality over prose.** Every claim in an instruction file is checkable
-   against the repo; if it isn't true, that's a finding, not an opinion.
-2. **Conservative by default.** A finding should be right ~always; uncertain
-   checks warn instead of error.
-3. **Zero config to start.** Run one command, get value. Configuration only
-   exists to turn things down, not up.
-4. **Machine-friendly.** Stable exit codes and `--json` everywhere, so CI gates
-   and editors can consume results.
-5. **Fixes are safe.** `fix --apply` only makes changes you'd make by hand:
-   commenting out dead references, deduplicating via links — never rewriting
-   meaning.
-
-## Roadmap
-
-- Rule packs marketplace (framework- and language-specific check bundles)
-- MCP server mode so agents can query their own instruction health
-- Expanded autofix coverage beyond dead refs and duplication
-- Custom thresholds and per-rule configuration files
+Honest positioning: rulesync converts *existing* rule formats into each
+other's dialects; agentsmd makes multi-format support a filesystem fact and
+lets the agent police it. If you need format conversion, use both — they
+complement each other.
 
 ## Self-check (dogfooding)
 
-<!-- SELF-DOGFOOD-OUTPUT: paste agentsmd doctor output here -->
+This repo dogfoods itself: `AGENTS.md` is the canonical file, and `CLAUDE.md`
+and `GEMINI.md` are symlinks to it. `npx agentsmd check --ci` runs in CI on
+this very repo.
+
+Actual output of `agentsmd check` run against this repository:
+
+```text
+agentsmd check — /home/agent/agentsmd
+
+AGENTS.md: ~205 tokens (budget 2000)
+  ok            CLAUDE.md
+  ok            GEMINI.md
+  ok            .cursorrules
+  ok            .github/copilot-instructions.md
+
+  All checks passed.
+
+0 error(s), 0 warning(s).
+```
+
+## Windows note
+
+Windows symlinks require Developer Mode (or an elevated `mklink`). Without it:
+
+- On NTFS with Developer Mode enabled, symlinks work normally.
+- `mklink` creates true symlinks; junctions (`mklink /J`) work for directories
+  only and cannot stand in for these file links.
+- Without either, the skill/scripts fall back to writing a stub file that says
+  "See AGENTS.md" instead of failing. See [docs/windows.md](docs/windows.md).
+
+CI runners (Linux/macOS) are unaffected.
+
+## Roadmap
+
+- More `autoUpdate` section types (dependencies, directory map, style guide)
+- Rule packs (shareable check profiles per language/framework)
+- MCP server mode so any agent can query/check AGENTS.md state
+- Windows stub automation (auto-replace stubs with real symlinks when Developer Mode is available)
 
 ## Contributing
 
-Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup,
-architecture notes, how to add a rule, and the commit/DCO conventions.
-Please open an issue before large changes so we can agree on scope.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Conventional Commits + DCO required.
 
 ## License
 
