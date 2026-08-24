@@ -185,7 +185,7 @@ function main() {
         console.error('warn: package.json unparseable; leaving commands section unchanged');
       }
     }
-    const updated = applyCommandsSection(text, renderCommands(scripts));
+    const updated = applyCommandsSection(text, renderCommandsBlock(scripts));
     if (updated === null) {
       console.error('error: malformed agentsmd:auto:command markers in AGENTS.md — fix by hand');
       failed = true;

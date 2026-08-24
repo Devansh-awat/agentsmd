@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Finding, Severity } from './types.js';
-import { checkConventions } from '../rules/doctor/conventions.js';
-import { checkDeadReferences } from '../rules/doctor/dead-references.js';
+import { checkConventions } from '../rules/checks/conventions.js';
+import { checkDeadReferences } from '../rules/checks/dead-references.js';
 
 export interface DriftOptions {
   root: string;
