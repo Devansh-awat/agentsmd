@@ -1,7 +1,7 @@
 {
-  "name": "agents-md-tool",
+  "name": "agentsmd",
   "version": "0.1.0",
-  "description": "Health toolkit for AI-agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, copilot-instructions.md): doctor, lint and fix against your actual repo.",
+  "description": "One canonical AGENTS.md; every other AI-agent file (CLAUDE.md, GEMINI.md, .cursorrules, copilot-instructions.md) is a symlink to it. init/check/sync from the CLI or as a Claude Code skill.",
   "type": "module",
   "license": "MIT",
   "author": "Devansh Awatramani",
@@ -14,14 +14,17 @@
   },
   "keywords": [
     "agents-md",
-    "claude",
-    "cursor",
-    "copilot",
     "ai-agents",
-    "lint",
-    "doctor",
+    "claude",
+    "claude-code",
+    "cli",
+    "copilot",
+    "cursor",
     "developer-tools",
-    "cli"
+    "doctor",
+    "lint",
+    "skill",
+    "symlink"
   ],
   "engines": {
     "node": ">=20"
